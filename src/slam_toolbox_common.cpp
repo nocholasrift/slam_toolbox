@@ -16,32 +16,29 @@
  */
 
 /* Author: Steven Macenski */
-#include <memory>
-#include <vector>
-#include <string>
-#include <chrono>
 #include "slam_toolbox/slam_toolbox_common.hpp"
 #include "slam_toolbox/serialization.hpp"
+#include <chrono>
+#include <memory>
+#include <string>
+#include <vector>
 
-namespace slam_toolbox
-{
+namespace slam_toolbox {
 
 /*****************************************************************************/
 SlamToolbox::SlamToolbox()
-: SlamToolbox(rclcpp::NodeOptions())
+    : SlamToolbox(rclcpp::NodeOptions())
 /*****************************************************************************/
-{
-}
+{}
 
 /*****************************************************************************/
 SlamToolbox::SlamToolbox(rclcpp::NodeOptions options)
-: Node("slam_toolbox", "", options),
-  solver_loader_("slam_toolbox", "karto::ScanSolver"),
-  processor_type_(PROCESS),
-  first_measurement_(true),
-  process_near_pose_(nullptr),
-  transform_timeout_(rclcpp::Duration::from_seconds(0.5)),
-  minimum_time_interval_(std::chrono::nanoseconds(0))
+    : Node("slam_toolbox", "", options),
+      solver_loader_("slam_toolbox", "karto::ScanSolver"),
+      processor_type_(PROCESS), first_measurement_(true),
+      process_near_pose_(nullptr),
+      transform_timeout_(rclcpp::Duration::from_seconds(0.5)),
+      minimum_time_interval_(std::chrono::nanoseconds(0))
 /*****************************************************************************/
 {
   smapper_ = std::make_unique<mapper_utils::SMapper>();
@@ -57,27 +54,25 @@ void SlamToolbox::configure()
   setSolver();
 
   laser_assistant_ = std::make_unique<laser_utils::LaserAssistant>(
-    shared_from_this(), tf_.get(), base_frame_);
+      shared_from_this(), tf_.get(), base_frame_);
   pose_helper_ = std::make_unique<pose_utils::GetPoseHelper>(
-    tf_.get(), base_frame_, odom_frame_);
+      tf_.get(), base_frame_, odom_frame_);
   scan_holder_ = std::make_unique<laser_utils::ScanHolder>(lasers_);
   if (use_map_saver_) {
-    map_saver_ = std::make_unique<map_saver::MapSaver>(shared_from_this(),
-        map_name_);
+    map_saver_ =
+        std::make_unique<map_saver::MapSaver>(shared_from_this(), map_name_);
   }
   closure_assistant_ =
-    std::make_unique<loop_closure_assistant::LoopClosureAssistant>(
-    shared_from_this(), smapper_->getMapper(), scan_holder_.get(),
-    state_, processor_type_);
+      std::make_unique<loop_closure_assistant::LoopClosureAssistant>(
+          shared_from_this(), smapper_->getMapper(), scan_holder_.get(), state_,
+          processor_type_);
   reprocessing_transform_.setIdentity();
 
   double transform_publish_period = 0.05;
-  transform_publish_period =
-    this->declare_parameter("transform_publish_period",
-      transform_publish_period);
-  threads_.push_back(std::make_unique<boost::thread>(
-      boost::bind(&SlamToolbox::publishTransformLoop,
-      this, transform_publish_period)));
+  transform_publish_period = this->declare_parameter("transform_publish_period",
+                                                     transform_publish_period);
+  threads_.push_back(std::make_unique<boost::thread>(boost::bind(
+      &SlamToolbox::publishTransformLoop, this, transform_publish_period)));
   threads_.push_back(std::make_unique<boost::thread>(
       boost::bind(&SlamToolbox::publishVisualizations, this)));
 }
@@ -110,12 +105,13 @@ void SlamToolbox::setSolver()
 
   try {
     solver_ = solver_loader_.createSharedInstance(solver_plugin);
-    RCLCPP_INFO(get_logger(), "Using solver plugin %s",
-      solver_plugin.c_str());
+    RCLCPP_INFO(get_logger(), "Using solver plugin %s", solver_plugin.c_str());
     solver_->Configure(shared_from_this());
-  } catch (const pluginlib::PluginlibException & ex) {
-    RCLCPP_FATAL(get_logger(), "Failed to create %s, is it "
-      "registered and built? Exception: %s.", solver_plugin.c_str(), ex.what());
+  } catch (const pluginlib::PluginlibException &ex) {
+    RCLCPP_FATAL(get_logger(),
+                 "Failed to create %s, is it "
+                 "registered and built? Exception: %s.",
+                 solver_plugin.c_str(), ex.what());
     exit(1);
   }
   smapper_->getMapper()->SetScanSolver(solver_.get());
@@ -139,8 +135,8 @@ void SlamToolbox::setParams()
   resolution_ = this->declare_parameter("resolution", resolution_);
   if (resolution_ <= 0.0) {
     RCLCPP_WARN(this->get_logger(),
-      "You've set resolution of map to be zero or negative,"
-      "this isn't allowed so it will be set to default value 0.05.");
+                "You've set resolution of map to be zero or negative,"
+                "this isn't allowed so it will be set to default value 0.05.");
     resolution_ = 0.05;
   }
   map_name_ = std::string("/map");
@@ -153,25 +149,28 @@ void SlamToolbox::setParams()
   scan_topic_ = this->declare_parameter("scan_topic", scan_topic_);
 
   scan_queue_size_ = 1.0;
-  scan_queue_size_ = this->declare_parameter("scan_queue_size", scan_queue_size_);
+  scan_queue_size_ =
+      this->declare_parameter("scan_queue_size", scan_queue_size_);
 
   throttle_scans_ = 1;
   throttle_scans_ = this->declare_parameter("throttle_scans", throttle_scans_);
   if (throttle_scans_ == 0) {
     RCLCPP_WARN(this->get_logger(),
-      "You've set throttle_scans to be zero,"
-      "this isn't allowed so it will be set to default value 1.");
+                "You've set throttle_scans to be zero,"
+                "this isn't allowed so it will be set to default value 1.");
     throttle_scans_ = 1;
   }
   position_covariance_scale_ = 1.0;
-  position_covariance_scale_ = this->declare_parameter("position_covariance_scale", position_covariance_scale_);
+  position_covariance_scale_ = this->declare_parameter(
+      "position_covariance_scale", position_covariance_scale_);
 
   yaw_covariance_scale_ = 1.0;
-  yaw_covariance_scale_ = this->declare_parameter("yaw_covariance_scale", yaw_covariance_scale_);
+  yaw_covariance_scale_ =
+      this->declare_parameter("yaw_covariance_scale", yaw_covariance_scale_);
 
   enable_interactive_mode_ = false;
   enable_interactive_mode_ = this->declare_parameter("enable_interactive_mode",
-      enable_interactive_mode_);
+                                                     enable_interactive_mode_);
 
   restamp_tf_ = false;
   if (!this->has_parameter("restamp_tf")) {
@@ -188,12 +187,13 @@ void SlamToolbox::setParams()
   bool debug = false;
   debug = this->declare_parameter("debug_logging", debug);
   if (debug) {
-    rcutils_ret_t rtn = rcutils_logging_set_logger_level("logger_name",
-        RCUTILS_LOG_SEVERITY_DEBUG);
+    rcutils_ret_t rtn = rcutils_logging_set_logger_level(
+        "logger_name", RCUTILS_LOG_SEVERITY_DEBUG);
   }
 
   smapper_->configure(shared_from_this());
-  this->declare_parameter("paused_new_measurements",rclcpp::ParameterType::PARAMETER_BOOL);
+  this->declare_parameter("paused_new_measurements",
+                          rclcpp::ParameterType::PARAMETER_BOOL);
   this->set_parameter({"paused_new_measurements", false});
 }
 
@@ -204,52 +204,56 @@ void SlamToolbox::setROSInterfaces()
   double tmp_val = 30.;
   tmp_val = this->declare_parameter("tf_buffer_duration", tmp_val);
   tf_ = std::make_unique<tf2_ros::Buffer>(this->get_clock(),
-      tf2::durationFromSec(tmp_val));
+                                          tf2::durationFromSec(tmp_val));
   auto timer_interface = std::make_shared<tf2_ros::CreateTimerROS>(
-    get_node_base_interface(),
-    get_node_timers_interface());
+      get_node_base_interface(), get_node_timers_interface());
   tf_->setCreateTimerInterface(timer_interface);
   tfL_ = std::make_unique<tf2_ros::TransformListener>(*tf_);
   tfB_ = std::make_unique<tf2_ros::TransformBroadcaster>(shared_from_this());
 
-  pose_pub_ = this->create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
-    "pose", 10);
+  pose_pub_ =
+      this->create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
+          "pose", 10);
   sst_ = this->create_publisher<nav_msgs::msg::OccupancyGrid>(
-    map_name_, rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
+      map_name_, rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
   sstm_ = this->create_publisher<nav_msgs::msg::MapMetaData>(
-    map_name_ + "_metadata",
-    rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
-  ssMap_ = this->create_service<nav_msgs::srv::GetMap>("slam_toolbox/dynamic_map",
+      map_name_ + "_metadata",
+      rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
+  ssMap_ = this->create_service<nav_msgs::srv::GetMap>(
+      "slam_toolbox/dynamic_map",
       std::bind(&SlamToolbox::mapCallback, this, std::placeholders::_1,
-      std::placeholders::_2, std::placeholders::_3));
+                std::placeholders::_2, std::placeholders::_3));
   ssPauseMeasurements_ = this->create_service<slam_toolbox::srv::Pause>(
-    "slam_toolbox/pause_new_measurements",
-    std::bind(&SlamToolbox::pauseNewMeasurementsCallback,
-    this, std::placeholders::_1,
-    std::placeholders::_2, std::placeholders::_3));
+      "slam_toolbox/pause_new_measurements",
+      std::bind(&SlamToolbox::pauseNewMeasurementsCallback, this,
+                std::placeholders::_1, std::placeholders::_2,
+                std::placeholders::_3));
   ssSerialize_ = this->create_service<slam_toolbox::srv::SerializePoseGraph>(
-    "slam_toolbox/serialize_map",
-    std::bind(&SlamToolbox::serializePoseGraphCallback, this,
-    std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
-  ssDesserialize_ = this->create_service<slam_toolbox::srv::DeserializePoseGraph>(
-    "slam_toolbox/deserialize_map",
-    std::bind(&SlamToolbox::deserializePoseGraphCallback, this,
-    std::placeholders::_1, std::placeholders::_2, std::placeholders::_3));
+      "slam_toolbox/serialize_map",
+      std::bind(&SlamToolbox::serializePoseGraphCallback, this,
+                std::placeholders::_1, std::placeholders::_2,
+                std::placeholders::_3));
+  ssDesserialize_ =
+      this->create_service<slam_toolbox::srv::DeserializePoseGraph>(
+          "slam_toolbox/deserialize_map",
+          std::bind(&SlamToolbox::deserializePoseGraphCallback, this,
+                    std::placeholders::_1, std::placeholders::_2,
+                    std::placeholders::_3));
 
-  scan_filter_sub_ =
-    std::make_unique<message_filters::Subscriber<sensor_msgs::msg::LaserScan>>(
-    shared_from_this().get(), scan_topic_, rmw_qos_profile_sensor_data);
+  scan_filter_sub_ = std::make_unique<
+      message_filters::Subscriber<sensor_msgs::msg::LaserScan>>(
+      shared_from_this().get(), scan_topic_, rmw_qos_profile_sensor_data);
   scan_filter_ =
-    std::make_unique<tf2_ros::MessageFilter<sensor_msgs::msg::LaserScan>>(
-    *scan_filter_sub_, *tf_, odom_frame_, scan_queue_size_, shared_from_this(),
-    tf2::durationFromSec(transform_timeout_.seconds()));
+      std::make_unique<tf2_ros::MessageFilter<sensor_msgs::msg::LaserScan>>(
+          *scan_filter_sub_, *tf_, odom_frame_, scan_queue_size_,
+          shared_from_this(),
+          tf2::durationFromSec(transform_timeout_.seconds()));
   scan_filter_->registerCallback(
-    std::bind(&SlamToolbox::laserCallback, this, std::placeholders::_1));
+      std::bind(&SlamToolbox::laserCallback, this, std::placeholders::_1));
 }
 
 /*****************************************************************************/
-void SlamToolbox::publishTransformLoop(
-  const double & transform_publish_period)
+void SlamToolbox::publishTransformLoop(const double &transform_publish_period)
 /*****************************************************************************/
 {
   if (transform_publish_period == 0) {
@@ -283,7 +287,7 @@ void SlamToolbox::publishTransformLoop(
 void SlamToolbox::publishVisualizations()
 /*****************************************************************************/
 {
-  nav_msgs::msg::OccupancyGrid & og = map_.map;
+  nav_msgs::msg::OccupancyGrid &og = map_.map;
   og.info.resolution = resolution_;
   og.info.origin.position.x = 0.0;
   og.info.origin.position.y = 0.0;
@@ -295,8 +299,8 @@ void SlamToolbox::publishVisualizations()
   og.header.frame_id = map_frame_;
 
   double map_update_interval = 10;
-  map_update_interval = this->declare_parameter("map_update_interval",
-      map_update_interval);
+  map_update_interval =
+      this->declare_parameter("map_update_interval", map_update_interval);
   rclcpp::Rate r(1.0 / map_update_interval);
 
   while (rclcpp::ok()) {
@@ -318,17 +322,17 @@ void SlamToolbox::loadPoseGraphByParams()
   bool dock = false;
   if (shouldStartWithPoseGraph(filename, pose, dock)) {
     std::shared_ptr<slam_toolbox::srv::DeserializePoseGraph::Request> req =
-      std::make_shared<slam_toolbox::srv::DeserializePoseGraph::Request>();
+        std::make_shared<slam_toolbox::srv::DeserializePoseGraph::Request>();
     std::shared_ptr<slam_toolbox::srv::DeserializePoseGraph::Response> resp =
-      std::make_shared<slam_toolbox::srv::DeserializePoseGraph::Response>();
+        std::make_shared<slam_toolbox::srv::DeserializePoseGraph::Response>();
     req->initial_pose = pose;
     req->filename = filename;
     if (dock) {
       req->match_type =
-        slam_toolbox::srv::DeserializePoseGraph::Request::START_AT_FIRST_NODE;
+          slam_toolbox::srv::DeserializePoseGraph::Request::START_AT_FIRST_NODE;
     } else {
       req->match_type =
-        slam_toolbox::srv::DeserializePoseGraph::Request::START_AT_GIVEN_POSE;
+          slam_toolbox::srv::DeserializePoseGraph::Request::START_AT_GIVEN_POSE;
     }
 
     deserializePoseGraphCallback(nullptr, req, resp);
@@ -336,15 +340,17 @@ void SlamToolbox::loadPoseGraphByParams()
 }
 
 /*****************************************************************************/
-bool SlamToolbox::shouldStartWithPoseGraph(
-  std::string & filename,
-  geometry_msgs::msg::Pose2D & pose, bool & start_at_dock)
+bool SlamToolbox::shouldStartWithPoseGraph(std::string &filename,
+                                           geometry_msgs::msg::Pose2D &pose,
+                                           bool &start_at_dock)
 /*****************************************************************************/
 {
   // if given a map to load at run time, do it.
   this->declare_parameter("map_file_name", std::string(""));
-  auto map_start_pose = this->declare_parameter("map_start_pose",rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY);
-  auto map_start_at_dock = this->declare_parameter("map_start_at_dock",rclcpp::ParameterType::PARAMETER_BOOL);
+  auto map_start_pose = this->declare_parameter(
+      "map_start_pose", rclcpp::ParameterType::PARAMETER_DOUBLE_ARRAY);
+  auto map_start_at_dock = this->declare_parameter(
+      "map_start_at_dock", rclcpp::ParameterType::PARAMETER_BOOL);
   filename = this->get_parameter("map_file_name").as_string();
   if (!filename.empty()) {
     std::vector<double> read_pose;
@@ -352,9 +358,11 @@ bool SlamToolbox::shouldStartWithPoseGraph(
       read_pose = map_start_pose.get<std::vector<double>>();
       start_at_dock = false;
       if (read_pose.size() != 3) {
-        RCLCPP_ERROR(get_logger(), "LocalizationSlamToolbox: Incorrect "
-          "number of arguments for map starting pose. Must be in format: "
-          "[x, y, theta]. Starting at the origin");
+        RCLCPP_ERROR(
+            get_logger(),
+            "LocalizationSlamToolbox: Incorrect "
+            "number of arguments for map starting pose. Must be in format: "
+            "[x, y, theta]. Starting at the origin");
         pose.x = 0.;
         pose.y = 0.;
         pose.theta = 0.;
@@ -363,11 +371,13 @@ bool SlamToolbox::shouldStartWithPoseGraph(
         pose.y = read_pose[1];
         pose.theta = read_pose[2];
       }
-    } else if (map_start_at_dock.get_type() != rclcpp::ParameterType::PARAMETER_NOT_SET) {
+    } else if (map_start_at_dock.get_type() !=
+               rclcpp::ParameterType::PARAMETER_NOT_SET) {
       start_at_dock = map_start_at_dock.get<bool>();
     } else {
       RCLCPP_ERROR(get_logger(), "LocalizationSlamToolbox: Map starting "
-          "pose not specified. Set either map_start_pose or map_start_at_dock.");
+                                 "pose not specified. Set either "
+                                 "map_start_pose or map_start_at_dock.");
       return false;
     }
 
@@ -378,19 +388,20 @@ bool SlamToolbox::shouldStartWithPoseGraph(
 }
 
 /*****************************************************************************/
-LaserRangeFinder * SlamToolbox::getLaser(
-  const
-  sensor_msgs::msg::LaserScan::ConstSharedPtr & scan)
+LaserRangeFinder *
+SlamToolbox::getLaser(const sensor_msgs::msg::LaserScan::ConstSharedPtr &scan)
 /*****************************************************************************/
 {
-  const std::string & frame = scan->header.frame_id;
+  const std::string &frame = scan->header.frame_id;
   if (lasers_.find(frame) == lasers_.end()) {
     try {
       lasers_[frame] = laser_assistant_->toLaserMetadata(*scan);
       dataset_->Add(lasers_[frame].getLaser(), true);
-    } catch (tf2::TransformException & e) {
-      RCLCPP_ERROR(get_logger(), "Failed to compute laser pose, "
-        "aborting initialization (%s)", e.what());
+    } catch (tf2::TransformException &e) {
+      RCLCPP_ERROR(get_logger(),
+                   "Failed to compute laser pose, "
+                   "aborting initialization (%s)",
+                   e.what());
       return nullptr;
     }
   }
@@ -406,19 +417,50 @@ bool SlamToolbox::updateMap()
     return true;
   }
   boost::mutex::scoped_lock lock(smapper_mutex_);
-  OccupancyGrid * occ_grid = smapper_->getOccupancyGrid(resolution_);
+  OccupancyGrid *occ_grid = smapper_->getOccupancyGrid(resolution_);
   if (!occ_grid) {
     return false;
   }
 
   vis_utils::toNavMap(occ_grid, map_.map);
 
+  // nick added this :)
+  auto &grid = map_.map;
+  const uint32_t old_w = grid.info.width;
+  const uint32_t old_h = grid.info.height;
+
+  const double n = 1.5;
+
+  const uint32_t new_w = old_w * n;
+  const uint32_t new_h = old_h * n;
+
+  const double dx = 0.5 * (new_w - old_w) * grid.info.resolution;
+  const double dy = 0.5 * (new_h - old_h) * grid.info.resolution;
+  grid.info.origin.position.x -= dx;
+  grid.info.origin.position.y -= dy;
+
+  std::vector<int8_t> enlarged(new_w * new_h, -1);
+
+  const uint32_t x_off = (new_w - old_w) / 2;
+  const uint32_t y_off = (new_h - old_h) / 2;
+  for (uint32_t y = 0; y < old_h; ++y) {
+    for (uint32_t x = 0; x < old_w; ++x) {
+      const uint32_t old_idx = y * old_w + x;
+      const uint32_t new_idx = (y + y_off) * new_w + (x + x_off);
+      enlarged[new_idx] = grid.data[old_idx];
+    }
+  }
+
+  grid.data.swap(enlarged);
+  grid.info.width = new_w;
+  grid.info.height = new_h;
+
   // publish map as current
   map_.map.header.stamp = scan_header.stamp;
   sst_->publish(
-    std::move(std::make_unique<nav_msgs::msg::OccupancyGrid>(map_.map)));
+      std::move(std::make_unique<nav_msgs::msg::OccupancyGrid>(map_.map)));
   sstm_->publish(
-    std::move(std::make_unique<nav_msgs::msg::MapMetaData>(map_.map.info)));
+      std::move(std::make_unique<nav_msgs::msg::MapMetaData>(map_.map.info)));
 
   delete occ_grid;
   occ_grid = nullptr;
@@ -427,10 +469,8 @@ bool SlamToolbox::updateMap()
 
 /*****************************************************************************/
 tf2::Stamped<tf2::Transform> SlamToolbox::setTransformFromPoses(
-  const Pose2 & corrected_pose,
-  const Pose2 & odom_pose,
-  const rclcpp::Time & t,
-  const bool & update_reprocessing_transform)
+    const Pose2 &corrected_pose, const Pose2 &odom_pose, const rclcpp::Time &t,
+    const bool &update_reprocessing_transform)
 /*****************************************************************************/
 {
   // Compute the map->odom transform
@@ -438,8 +478,10 @@ tf2::Stamped<tf2::Transform> SlamToolbox::setTransformFromPoses(
   tf2::Quaternion q(0., 0., 0., 1.0);
   q.setRPY(0., 0., corrected_pose.GetHeading());
   tf2::Stamped<tf2::Transform> base_to_map(
-    tf2::Transform(q, tf2::Vector3(corrected_pose.GetX(),
-    corrected_pose.GetY(), 0.0)).inverse(), tf2_ros::fromMsg(t), base_frame_);
+      tf2::Transform(
+          q, tf2::Vector3(corrected_pose.GetX(), corrected_pose.GetY(), 0.0))
+          .inverse(),
+      tf2_ros::fromMsg(t), base_frame_);
   try {
     geometry_msgs::msg::TransformStamped base_to_map_msg, odom_to_map_msg;
 
@@ -455,9 +497,9 @@ tf2::Stamped<tf2::Transform> SlamToolbox::setTransformFromPoses(
 
     odom_to_map_msg = tf_->transform(base_to_map_msg, odom_frame_);
     tf2::fromMsg(odom_to_map_msg, odom_to_map);
-  } catch (tf2::TransformException & e) {
+  } catch (tf2::TransformException &e) {
     RCLCPP_ERROR(get_logger(), "Transform from base_link to odom failed: %s",
-      e.what());
+                 e.what());
     return odom_to_map;
   }
 
@@ -472,27 +514,27 @@ tf2::Stamped<tf2::Transform> SlamToolbox::setTransformFromPoses(
     odom_to_base_serialized.setRotation(q1);
     tf2::Transform odom_to_base_current = smapper_->toTfPose(odom_pose);
     reprocessing_transform_ =
-      odom_to_base_serialized * odom_to_base_current.inverse();
+        odom_to_base_serialized * odom_to_base_current.inverse();
   }
 
   // set map to odom for our transformation thread to publish
   boost::mutex::scoped_lock lock(map_to_odom_mutex_);
-  map_to_odom_ = tf2::Transform(tf2::Quaternion(odom_to_map.getRotation() ),
-      tf2::Vector3(odom_to_map.getOrigin() ) ).inverse();
+  map_to_odom_ = tf2::Transform(tf2::Quaternion(odom_to_map.getRotation()),
+                                tf2::Vector3(odom_to_map.getOrigin()))
+                     .inverse();
 
   return odom_to_map;
 }
 
 /*****************************************************************************/
-LocalizedRangeScan * SlamToolbox::getLocalizedRangeScan(
-  LaserRangeFinder * laser,
-  const sensor_msgs::msg::LaserScan::ConstSharedPtr & scan,
-  Pose2 & odom_pose)
+LocalizedRangeScan *SlamToolbox::getLocalizedRangeScan(
+    LaserRangeFinder *laser,
+    const sensor_msgs::msg::LaserScan::ConstSharedPtr &scan, Pose2 &odom_pose)
 /*****************************************************************************/
 {
   // Create a vector of doubles for lib
   std::vector<kt_double> readings = laser_utils::scanToReadings(
-    *scan, lasers_[scan->header.frame_id].isInverted());
+      *scan, lasers_[scan->header.frame_id].isInverted());
 
   // transform by the reprocessing transform
   tf2::Transform pose_original = smapper_->toTfPose(odom_pose);
@@ -500,25 +542,24 @@ LocalizedRangeScan * SlamToolbox::getLocalizedRangeScan(
   Pose2 transformed_pose = smapper_->toKartoPose(tf_pose_transformed);
 
   // create localized range scan
-  LocalizedRangeScan * range_scan = new LocalizedRangeScan(
-    laser->GetName(), readings);
+  LocalizedRangeScan *range_scan =
+      new LocalizedRangeScan(laser->GetName(), readings);
   range_scan->SetOdometricPose(transformed_pose);
   range_scan->SetCorrectedPose(transformed_pose);
-  range_scan->SetTime(rclcpp::Time(scan->header.stamp).nanoseconds()/1.e9);
+  range_scan->SetTime(rclcpp::Time(scan->header.stamp).nanoseconds() / 1.e9);
   return range_scan;
 }
 
 /*****************************************************************************/
 bool SlamToolbox::shouldProcessScan(
-  const sensor_msgs::msg::LaserScan::ConstSharedPtr & scan,
-  const Pose2 & pose)
+    const sensor_msgs::msg::LaserScan::ConstSharedPtr &scan, const Pose2 &pose)
 /*****************************************************************************/
 {
   static Pose2 last_pose;
   static rclcpp::Time last_scan_time = rclcpp::Time(0.);
   static double min_dist2 =
-    smapper_->getMapper()->getParamMinimumTravelDistance() *
-    smapper_->getMapper()->getParamMinimumTravelDistance();
+      smapper_->getMapper()->getParamMinimumTravelDistance() *
+      smapper_->getMapper()->getParamMinimumTravelDistance();
   static int scan_ctr = 0;
   scan_ctr++;
 
@@ -541,7 +582,8 @@ bool SlamToolbox::shouldProcessScan(
   }
 
   // not enough time
-  if (rclcpp::Time(scan->header.stamp) - last_scan_time < minimum_time_interval_) {
+  if (rclcpp::Time(scan->header.stamp) - last_scan_time <
+      minimum_time_interval_) {
     return false;
   }
 
@@ -558,24 +600,23 @@ bool SlamToolbox::shouldProcessScan(
 }
 
 /*****************************************************************************/
-LocalizedRangeScan * SlamToolbox::addScan(
-  LaserRangeFinder * laser,
-  PosedScan & scan_w_pose)
+LocalizedRangeScan *SlamToolbox::addScan(LaserRangeFinder *laser,
+                                         PosedScan &scan_w_pose)
 /*****************************************************************************/
 {
   return addScan(laser, scan_w_pose.scan, scan_w_pose.pose);
 }
 
 /*****************************************************************************/
-LocalizedRangeScan * SlamToolbox::addScan(
-  LaserRangeFinder * laser,
-  const sensor_msgs::msg::LaserScan::ConstSharedPtr & scan,
-  Pose2 & odom_pose)
+LocalizedRangeScan *
+SlamToolbox::addScan(LaserRangeFinder *laser,
+                     const sensor_msgs::msg::LaserScan::ConstSharedPtr &scan,
+                     Pose2 &odom_pose)
 /*****************************************************************************/
 {
   // get our localized range scan
-  LocalizedRangeScan * range_scan = getLocalizedRangeScan(
-    laser, scan, odom_pose);
+  LocalizedRangeScan *range_scan =
+      getLocalizedRangeScan(laser, scan, odom_pose);
 
   // Add the localized range scan to the smapper
   boost::mutex::scoped_lock lock(smapper_mutex_);
@@ -594,19 +635,19 @@ LocalizedRangeScan * SlamToolbox::addScan(
     boost::mutex::scoped_lock l(pose_mutex_);
     if (!process_near_pose_) {
       RCLCPP_ERROR(get_logger(), "Process near region called without a "
-        "valid region request. Ignoring scan.");
+                                 "valid region request. Ignoring scan.");
       return nullptr;
     }
     range_scan->SetOdometricPose(*process_near_pose_);
     range_scan->SetCorrectedPose(range_scan->GetOdometricPose());
     process_near_pose_.reset(nullptr);
     processed = smapper_->getMapper()->ProcessAgainstNodesNearBy(
-      range_scan, false, &covariance);
+        range_scan, false, &covariance);
     update_reprocessing_transform = true;
     processor_type_ = PROCESS;
   } else {
     RCLCPP_FATAL(get_logger(),
-      "SlamToolbox: No valid processor type set! Exiting.");
+                 "SlamToolbox: No valid processor type set! Exiting.");
     exit(-1);
   }
 
@@ -618,7 +659,7 @@ LocalizedRangeScan * SlamToolbox::addScan(
     }
 
     setTransformFromPoses(range_scan->GetCorrectedPose(), odom_pose,
-      scan->header.stamp, update_reprocessing_transform);
+                          scan->header.stamp, update_reprocessing_transform);
     dataset_->Add(range_scan);
 
     publishPose(range_scan->GetCorrectedPose(), covariance, scan->header.stamp);
@@ -631,10 +672,8 @@ LocalizedRangeScan * SlamToolbox::addScan(
 }
 
 /*****************************************************************************/
-void SlamToolbox::publishPose(
-  const Pose2 & pose,
-  const Matrix3 & cov,
-  const rclcpp::Time & t)
+void SlamToolbox::publishPose(const Pose2 &pose, const Matrix3 &cov,
+                              const rclcpp::Time &t)
 /*****************************************************************************/
 {
   geometry_msgs::msg::PoseWithCovarianceStamped pose_msg;
@@ -646,20 +685,20 @@ void SlamToolbox::publishPose(
   tf2::Transform transform(q, tf2::Vector3(pose.GetX(), pose.GetY(), 0.0));
   tf2::toMsg(transform, pose_msg.pose.pose);
 
-  pose_msg.pose.covariance[0] = cov(0, 0) * position_covariance_scale_;  // x
-  pose_msg.pose.covariance[1] = cov(0, 1) * position_covariance_scale_;  // xy
-  pose_msg.pose.covariance[6] = cov(1, 0) * position_covariance_scale_;  // xy
-  pose_msg.pose.covariance[7] = cov(1, 1) * position_covariance_scale_;  // y
-  pose_msg.pose.covariance[35] = cov(2, 2) * yaw_covariance_scale_;      // yaw
+  pose_msg.pose.covariance[0] = cov(0, 0) * position_covariance_scale_; // x
+  pose_msg.pose.covariance[1] = cov(0, 1) * position_covariance_scale_; // xy
+  pose_msg.pose.covariance[6] = cov(1, 0) * position_covariance_scale_; // xy
+  pose_msg.pose.covariance[7] = cov(1, 1) * position_covariance_scale_; // y
+  pose_msg.pose.covariance[35] = cov(2, 2) * yaw_covariance_scale_;     // yaw
 
   pose_pub_->publish(pose_msg);
 }
 
 /*****************************************************************************/
 bool SlamToolbox::mapCallback(
-  const std::shared_ptr<rmw_request_id_t> request_header,
-  const std::shared_ptr<nav_msgs::srv::GetMap::Request> req,
-  std::shared_ptr<nav_msgs::srv::GetMap::Response> res)
+    const std::shared_ptr<rmw_request_id_t> request_header,
+    const std::shared_ptr<nav_msgs::srv::GetMap::Request> req,
+    std::shared_ptr<nav_msgs::srv::GetMap::Response> res)
 /*****************************************************************************/
 {
   if (map_.map.info.width && map_.map.info.height) {
@@ -673,9 +712,9 @@ bool SlamToolbox::mapCallback(
 
 /*****************************************************************************/
 bool SlamToolbox::pauseNewMeasurementsCallback(
-  const std::shared_ptr<rmw_request_id_t> request_header,
-  const std::shared_ptr<slam_toolbox::srv::Pause::Request> req,
-  std::shared_ptr<slam_toolbox::srv::Pause::Response> resp)
+    const std::shared_ptr<rmw_request_id_t> request_header,
+    const std::shared_ptr<slam_toolbox::srv::Pause::Request> req,
+    std::shared_ptr<slam_toolbox::srv::Pause::Response> resp)
 /*****************************************************************************/
 {
   bool curr_state = isPaused(NEW_MEASUREMENTS);
@@ -683,14 +722,14 @@ bool SlamToolbox::pauseNewMeasurementsCallback(
 
   this->set_parameter({"paused_new_measurements", !curr_state});
   RCLCPP_INFO(get_logger(), "SlamToolbox: Toggled to %s",
-    !curr_state ? "pause taking new measurements." :
-    "actively taking new measurements.");
+              !curr_state ? "pause taking new measurements."
+                          : "actively taking new measurements.");
   resp->status = true;
   return true;
 }
 
 /*****************************************************************************/
-bool SlamToolbox::isPaused(const PausedApplication & app)
+bool SlamToolbox::isPaused(const PausedApplication &app)
 /*****************************************************************************/
 {
   return state_.get(app);
@@ -698,9 +737,9 @@ bool SlamToolbox::isPaused(const PausedApplication & app)
 
 /*****************************************************************************/
 bool SlamToolbox::serializePoseGraphCallback(
-  const std::shared_ptr<rmw_request_id_t> request_header,
-  const std::shared_ptr<slam_toolbox::srv::SerializePoseGraph::Request> req,
-  std::shared_ptr<slam_toolbox::srv::SerializePoseGraph::Response> resp)
+    const std::shared_ptr<rmw_request_id_t> request_header,
+    const std::shared_ptr<slam_toolbox::srv::SerializePoseGraph::Request> req,
+    std::shared_ptr<slam_toolbox::srv::SerializePoseGraph::Response> resp)
 /*****************************************************************************/
 {
   std::string filename = req->filename;
@@ -711,7 +750,8 @@ bool SlamToolbox::serializePoseGraphCallback(
   }
 
   boost::mutex::scoped_lock lock(smapper_mutex_);
-  if (serialization::write(filename, *smapper_->getMapper(), *dataset_, shared_from_this())) {
+  if (serialization::write(filename, *smapper_->getMapper(), *dataset_,
+                           shared_from_this())) {
     resp->result = resp->RESULT_SUCCESS;
   } else {
     resp->result = resp->RESULT_FAILED_TO_WRITE_FILE;
@@ -721,9 +761,8 @@ bool SlamToolbox::serializePoseGraphCallback(
 }
 
 /*****************************************************************************/
-void SlamToolbox::loadSerializedPoseGraph(
-  std::unique_ptr<Mapper> & mapper,
-  std::unique_ptr<Dataset> & dataset)
+void SlamToolbox::loadSerializedPoseGraph(std::unique_ptr<Mapper> &mapper,
+                                          std::unique_ptr<Dataset> &dataset)
 /*****************************************************************************/
 {
   boost::mutex::scoped_lock lock(smapper_mutex_);
@@ -761,28 +800,27 @@ void SlamToolbox::loadSerializedPoseGraph(
 
   if (!smapper_->getMapper()) {
     RCLCPP_FATAL(get_logger(),
-      "loadSerializedPoseGraph: Could not properly load "
-      "a valid mapping object. Did you modify something by hand?");
+                 "loadSerializedPoseGraph: Could not properly load "
+                 "a valid mapping object. Did you modify something by hand?");
     exit(-1);
   }
 
   if (dataset_->GetLasers().size() < 1) {
     RCLCPP_FATAL(get_logger(), "loadSerializedPoseGraph: Cannot deserialize "
-      "dataset with no laser objects.");
+                               "dataset with no laser objects.");
     exit(-1);
   }
 
   // create a current laser sensor
-  LaserRangeFinder * laser =
-    dynamic_cast<LaserRangeFinder *>(
-    dataset_->GetLasers()[0]);
-  Sensor * pSensor = dynamic_cast<Sensor *>(laser);
+  LaserRangeFinder *laser =
+      dynamic_cast<LaserRangeFinder *>(dataset_->GetLasers()[0]);
+  Sensor *pSensor = dynamic_cast<Sensor *>(laser);
   if (pSensor) {
     SensorManager::GetInstance()->RegisterSensor(pSensor);
     lasers_.clear();
   } else {
     RCLCPP_ERROR(get_logger(), "Invalid sensor pointer in dataset."
-      " Unable to register sensor.");
+                               " Unable to register sensor.");
   }
 
   solver_->Compute();
@@ -790,14 +828,15 @@ void SlamToolbox::loadSerializedPoseGraph(
 
 /*****************************************************************************/
 bool SlamToolbox::deserializePoseGraphCallback(
-  const std::shared_ptr<rmw_request_id_t> request_header,
-  const std::shared_ptr<slam_toolbox::srv::DeserializePoseGraph::Request> req,
-  std::shared_ptr<slam_toolbox::srv::DeserializePoseGraph::Response> resp)
+    const std::shared_ptr<rmw_request_id_t> request_header,
+    const std::shared_ptr<slam_toolbox::srv::DeserializePoseGraph::Request> req,
+    std::shared_ptr<slam_toolbox::srv::DeserializePoseGraph::Response> resp)
 /*****************************************************************************/
 {
-  if (req->match_type == slam_toolbox::srv::DeserializePoseGraph::Request::UNSET) {
+  if (req->match_type ==
+      slam_toolbox::srv::DeserializePoseGraph::Request::UNSET) {
     RCLCPP_ERROR(get_logger(), "Deserialization called without valid"
-      " processor type set. Undefined behavior!");
+                               " processor type set. Undefined behavior!");
     return false;
   }
 
@@ -817,8 +856,10 @@ bool SlamToolbox::deserializePoseGraphCallback(
   std::unique_ptr<Mapper> mapper = std::make_unique<Mapper>();
 
   if (!serialization::read(filename, *mapper, *dataset, shared_from_this())) {
-    RCLCPP_ERROR(get_logger(), "DeserializePoseGraph: Failed to read "
-      "file: %s.", filename.c_str());
+    RCLCPP_ERROR(get_logger(),
+                 "DeserializePoseGraph: Failed to read "
+                 "file: %s.",
+                 filename.c_str());
     return true;
   }
   RCLCPP_DEBUG(get_logger(), "DeserializePoseGraph: Successfully read file.");
@@ -829,25 +870,25 @@ bool SlamToolbox::deserializePoseGraphCallback(
   first_measurement_ = true;
   boost::mutex::scoped_lock l(pose_mutex_);
   switch (req->match_type) {
-    case procType::START_AT_FIRST_NODE:
-      processor_type_ = PROCESS_FIRST_NODE;
-      break;
-    case procType::START_AT_GIVEN_POSE:
-      processor_type_ = PROCESS_NEAR_REGION;
-      process_near_pose_ = std::make_unique<Pose2>(req->initial_pose.x,
-          req->initial_pose.y, req->initial_pose.theta);
-      break;
-    case procType::LOCALIZE_AT_POSE:
-      processor_type_ = PROCESS_LOCALIZATION;
-      process_near_pose_ = std::make_unique<Pose2>(req->initial_pose.x,
-          req->initial_pose.y, req->initial_pose.theta);
-      break;
-    default:
-      RCLCPP_FATAL(get_logger(),
-        "Deserialization called without valid processor type set.");
+  case procType::START_AT_FIRST_NODE:
+    processor_type_ = PROCESS_FIRST_NODE;
+    break;
+  case procType::START_AT_GIVEN_POSE:
+    processor_type_ = PROCESS_NEAR_REGION;
+    process_near_pose_ = std::make_unique<Pose2>(
+        req->initial_pose.x, req->initial_pose.y, req->initial_pose.theta);
+    break;
+  case procType::LOCALIZE_AT_POSE:
+    processor_type_ = PROCESS_LOCALIZATION;
+    process_near_pose_ = std::make_unique<Pose2>(
+        req->initial_pose.x, req->initial_pose.y, req->initial_pose.theta);
+    break;
+  default:
+    RCLCPP_FATAL(get_logger(),
+                 "Deserialization called without valid processor type set.");
   }
 
   return true;
 }
 
-}  // namespace slam_toolbox
+} // namespace slam_toolbox
